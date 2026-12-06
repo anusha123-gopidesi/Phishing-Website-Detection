@@ -11,10 +11,20 @@ def _parse(url: str):
     url = str(url).strip()
     if not re.match(r"^[a-zA-Z]+://", url):
         url = "http://" + url
-    return url, urlparse(url)
+    try:
+        return url, urlparse(url)
+    except ValueError:
+        # Malformed URLs (e.g. stray "[" or "]") break the parser
+        cleaned = url.replace("[", "").replace("]", "")
+        return cleaned, urlparse(cleaned)
 
+def _has_port(p) -> int:
+    try:
+        return int(p.port is not None)
+    except ValueError:
+        return 1  # an invalid port is itself suspicious
 
-def extract_features(url: str) -> dict:
+def _extract(url: str) -> dict:
     url, p = _parse(url)
     host = p.netloc.split(":")[0].lower()
     path = p.path
@@ -33,7 +43,7 @@ def extract_features(url: str) -> dict:
         "has_at_symbol": int("@" in url),
         "has_ip_address": int(bool(re.fullmatch(r"(\d{1,3}\.){3}\d{1,3}", host))),
         "uses_https": int(p.scheme == "https"),
-        "has_port": int(bool(p.port)),
+        "has_port": _has_port(p),
         "has_double_slash_in_path": int("//" in path),
         "suspicious_word_count": sum(w in url.lower() for w in SUSPICIOUS_WORDS),
         "is_shortener": int(any(s in host for s in SHORTENERS)),
@@ -42,7 +52,13 @@ def extract_features(url: str) -> dict:
         "has_query": int(bool(p.query)),
         "num_query_params": len(p.query.split("&")) if p.query else 0,
     }
-
+    
+def extract_features(url: str) -> dict:
+    try:
+        return _extract(url)
+    except Exception:
+        # Any badly broken URL gets neutral zero values instead of crashing
+        return {k: 0 for k in _extract("http://example.com")}
 
 if __name__ == "__main__":
     print(extract_features("http://secure-login-paypal.com.verify-account.xyz/signin?id=1"))
