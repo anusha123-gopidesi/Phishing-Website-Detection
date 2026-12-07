@@ -32,7 +32,7 @@ models = {
     "RandomForest": RandomForestClassifier(n_estimators=200, n_jobs=-1,
                                            class_weight="balanced", random_state=42),
     "XGBoost": XGBClassifier(n_estimators=300, max_depth=6, learning_rate=0.1,
-                             eval_metric="logloss", random_state=42),
+                         scale_pos_weight=3.5, eval_metric="logloss", random_state=42),
 }
 
 results = []
