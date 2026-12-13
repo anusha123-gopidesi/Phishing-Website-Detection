@@ -1,10 +1,28 @@
 import re
 from urllib.parse import urlparse
+import math
+from collections import Counter
 
 SUSPICIOUS_WORDS = ["login", "verify", "secure", "account", "update",
                     "bank", "signin", "confirm", "password", "paypal"]
 SHORTENERS = ["bit.ly", "tinyurl", "goo.gl", "t.co", "ow.ly", "is.gd"]
 RISKY_TLDS = [".xyz", ".top", ".tk", ".ml", ".ga", ".cf", ".click", ".work"]
+BRANDS = ["paypal", "google", "amazon", "apple", "microsoft", "facebook",
+          "netflix", "sbi", "hdfc", "icici"]
+
+
+def _entropy(s: str) -> float:
+    if not s:
+        return 0.0
+    counts = Counter(s)
+    return -sum((c / len(s)) * math.log2(c / len(s)) for c in counts.values())
+
+
+def _brand_in_subdomain(host: str) -> int:
+    parts = host.split(".")
+    n = 3 if len(parts) >= 3 and parts[-2] in ("co", "com", "ac", "gov", "org", "net") else 2
+    prefix = ".".join(parts[:-n])
+    return int(any(b in prefix for b in BRANDS))
 
 
 def _parse(url: str):
@@ -51,6 +69,12 @@ def _extract(url: str) -> dict:
         "digit_ratio": sum(c.isdigit() for c in url) / max(len(url), 1),
         "has_query": int(bool(p.query)),
         "num_query_params": len(p.query.split("&")) if p.query else 0,
+                "url_entropy": _entropy(url),
+        "hostname_digits": sum(c.isdigit() for c in host),
+        "hostname_hyphens": host.count("-"),
+        "has_percent_encoding": int("%" in url),
+        "path_depth": path.count("/"),
+        "brand_in_subdomain": _brand_in_subdomain(host),
     }
     
 def extract_features(url: str) -> dict:
