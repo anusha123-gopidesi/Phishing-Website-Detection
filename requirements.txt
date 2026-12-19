@@ -8,3 +8,5 @@ seaborn
 streamlit
 shap
 joblib
+fastapi
+uvicorn
