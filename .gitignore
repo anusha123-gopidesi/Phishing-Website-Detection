@@ -3,4 +3,6 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 dataset/*.csv
-models/*.pkl
+models/randomforest.pkl
+api/app.db
+node_modules/
