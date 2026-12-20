@@ -5,7 +5,7 @@ import {
 } from "react-native";
 
 // Public address from the tunnel (change it whenever the tunnel is restarted)
-const API = " https://glenn-doc-considered-simply.trycloudflare.com  ";
+const API = "https://phishing-website-detection-api-vycu.onrender.com";
 
 const C = {
   bg: "#0B1220", card: "#131C2E", border: "#22304A", text: "#E5E7EB",
