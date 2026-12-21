@@ -10,3 +10,4 @@ shap
 joblib
 fastapi
 uvicorn
+pymongo[srv]
