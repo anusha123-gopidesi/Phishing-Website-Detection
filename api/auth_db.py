@@ -1,53 +1,39 @@
 import hashlib
+import os
 import secrets
-import sqlite3
-from pathlib import Path
+from datetime import datetime, timezone
 
-DB_PATH = Path(__file__).resolve().parent / "app.db"
+from pymongo import MongoClient, ReturnDocument
+from pymongo.errors import DuplicateKeyError
+
+MONGO_URL = os.environ.get("MONGODB_URL", "").strip()
+if not MONGO_URL:
+    raise RuntimeError("Set the MONGODB_URL environment variable first")
+
+_client = MongoClient(MONGO_URL, serverSelectionTimeoutMS=10000)
+_db = _client[os.environ.get("MONGODB_DB", "phishguard")]
 
 
-def _connect():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+def _now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _next_id(name):
+    doc = _db.counters.find_one_and_update(
+        {"_id": name}, {"$inc": {"seq": 1}},
+        upsert=True, return_document=ReturnDocument.AFTER)
+    return doc["seq"]
 
 
 def init_db():
-    conn = _connect()
-    conn.executescript("""
-    CREATE TABLE IF NOT EXISTS users(
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL,
-        email TEXT UNIQUE NOT NULL,
-        salt TEXT NOT NULL,
-        pw_hash TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS sessions(
-        token TEXT PRIMARY KEY,
-        user_id INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS scans(
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id INTEGER NOT NULL,
-        url TEXT NOT NULL,
-        risk_level TEXT NOT NULL,
-        score REAL NOT NULL,
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP);
-    """)
-    conn.commit()
-    conn.close()
+    _db.users.create_index("email", unique=True)
+    _db.sessions.create_index("token", unique=True)
+    _db.scans.create_index([("user_id", 1), ("id", -1)])
+    _db.alerts.create_index([("user_id", 1), ("id", -1)])
 
 
 def init_alerts():
-    conn = _connect()
-    conn.execute("""
-    CREATE TABLE IF NOT EXISTS alerts(
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id INTEGER NOT NULL,
-        url TEXT NOT NULL,
-        score REAL NOT NULL,
-        status TEXT NOT NULL DEFAULT 'open',
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
-    conn.commit()
-    conn.close()
+    pass  # kept so main.py needs no change
 
 
 def _hash(password, salt):
@@ -57,23 +43,17 @@ def _hash(password, salt):
 
 def create_user(name, email, password):
     salt = secrets.token_hex(16)
-    conn = _connect()
+    uid = _next_id("users")
     try:
-        cur = conn.execute(
-            "INSERT INTO users(name, email, salt, pw_hash) VALUES (?,?,?,?)",
-            (name, email, salt, _hash(password, salt)))
-        conn.commit()
-        return cur.lastrowid
-    except sqlite3.IntegrityError:
+        _db.users.insert_one({"id": uid, "name": name, "email": email,
+                              "salt": salt, "pw_hash": _hash(password, salt)})
+    except DuplicateKeyError:
         return None
-    finally:
-        conn.close()
+    return uid
 
 
 def check_login(email, password):
-    conn = _connect()
-    row = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
-    conn.close()
+    row = _db.users.find_one({"email": email}, {"_id": 0})
     if row and secrets.compare_digest(row["pw_hash"], _hash(password, row["salt"])):
         return row
     return None
@@ -81,85 +61,63 @@ def check_login(email, password):
 
 def create_session(user_id):
     token = secrets.token_urlsafe(32)
-    conn = _connect()
-    conn.execute("INSERT INTO sessions(token, user_id) VALUES (?,?)", (token, user_id))
-    conn.commit()
-    conn.close()
+    _db.sessions.insert_one({"token": token, "user_id": user_id})
     return token
 
 
 def user_from_token(token):
-    conn = _connect()
-    row = conn.execute(
-        "SELECT u.id, u.name, u.email FROM sessions s "
-        "JOIN users u ON u.id = s.user_id WHERE s.token=?", (token,)).fetchone()
-    conn.close()
-    return row
+    s = _db.sessions.find_one({"token": token})
+    if not s:
+        return None
+    return _db.users.find_one({"id": s["user_id"]},
+                              {"_id": 0, "id": 1, "name": 1, "email": 1})
 
 
 def add_scan(user_id, url, risk_level, score):
-    conn = _connect()
-    conn.execute(
-        "INSERT INTO scans(user_id, url, risk_level, score) VALUES (?,?,?,?)",
-        (user_id, url, risk_level, score))
-    conn.commit()
-    conn.close()
+    _db.scans.insert_one({"id": _next_id("scans"), "user_id": user_id, "url": url,
+                          "risk_level": risk_level, "score": score,
+                          "created_at": _now()})
 
 
 def list_scans(user_id, limit=50):
-    conn = _connect()
-    rows = conn.execute(
-        "SELECT url, risk_level, score, created_at FROM scans "
-        "WHERE user_id=? ORDER BY id DESC LIMIT ?", (user_id, limit)).fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
+    return list(_db.scans.find(
+        {"user_id": user_id},
+        {"_id": 0, "url": 1, "risk_level": 1, "score": 1, "created_at": 1}
+    ).sort("id", -1).limit(limit))
 
 
 def add_alert(user_id, url, score):
-    conn = _connect()
-    conn.execute("INSERT INTO alerts(user_id, url, score) VALUES (?,?,?)",
-                 (user_id, url, score))
-    conn.commit()
-    conn.close()
+    _db.alerts.insert_one({"id": _next_id("alerts"), "user_id": user_id, "url": url,
+                           "score": score, "status": "open", "created_at": _now()})
 
 
 def list_alerts(user_id, limit=50):
-    conn = _connect()
-    rows = conn.execute(
-        "SELECT id, url, score, status, created_at FROM alerts "
-        "WHERE user_id=? ORDER BY id DESC LIMIT ?", (user_id, limit)).fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
+    return list(_db.alerts.find(
+        {"user_id": user_id},
+        {"_id": 0, "id": 1, "url": 1, "score": 1, "status": 1, "created_at": 1}
+    ).sort("id", -1).limit(limit))
 
 
 def set_alert_status(user_id, alert_id, status):
-    conn = _connect()
-    conn.execute("UPDATE alerts SET status=? WHERE id=? AND user_id=?",
-                 (status, alert_id, user_id))
-    conn.commit()
-    conn.close()
+    _db.alerts.update_one({"id": alert_id, "user_id": user_id},
+                          {"$set": {"status": status}})
 
 
 def analytics(user_id):
-    conn = _connect()
-
-    def one(sql, *args):
-        return conn.execute(sql, args).fetchone()["c"]
-
-    out = {
-        "users": one("SELECT COUNT(*) AS c FROM users"),
-        "total_scans": one("SELECT COUNT(*) AS c FROM scans"),
-        "my_scans": one("SELECT COUNT(*) AS c FROM scans WHERE user_id=?", user_id),
-        "my_open_alerts": one(
-            "SELECT COUNT(*) AS c FROM alerts WHERE status='open' AND user_id=?", user_id),
-        "by_risk": {r["risk_level"]: r["c"] for r in conn.execute(
-            "SELECT risk_level, COUNT(*) AS c FROM scans GROUP BY risk_level")},
-        "per_day": [dict(r) for r in conn.execute(
-            "SELECT date(created_at) AS day, COUNT(*) AS c FROM scans "
-            "GROUP BY day ORDER BY day DESC LIMIT 7")],
-        "my_recent_high": [dict(r) for r in conn.execute(
-            "SELECT url, score FROM scans WHERE user_id=? AND risk_level='High' "
-            "ORDER BY id DESC LIMIT 5", (user_id,))],
+    by_risk = {r["_id"]: r["c"] for r in _db.scans.aggregate(
+        [{"$group": {"_id": "$risk_level", "c": {"$sum": 1}}}])}
+    per_day = [{"day": r["_id"], "c": r["c"]} for r in _db.scans.aggregate([
+        {"$group": {"_id": {"$substr": ["$created_at", 0, 10]}, "c": {"$sum": 1}}},
+        {"$sort": {"_id": -1}}, {"$limit": 7}])]
+    return {
+        "users": _db.users.count_documents({}),
+        "total_scans": _db.scans.count_documents({}),
+        "my_scans": _db.scans.count_documents({"user_id": user_id}),
+        "my_open_alerts": _db.alerts.count_documents(
+            {"user_id": user_id, "status": "open"}),
+        "by_risk": by_risk,
+        "per_day": per_day,
+        "my_recent_high": list(_db.scans.find(
+            {"user_id": user_id, "risk_level": "High"},
+            {"_id": 0, "url": 1, "score": 1}).sort("id", -1).limit(5)),
     }
-    conn.close()
-    return out
