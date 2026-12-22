@@ -8,9 +8,10 @@ import {
 const API = "https://phishing-website-detection-api-vycu.onrender.com";
 
 const C = {
-  bg: "#0B1220", card: "#131C2E", border: "#22304A", text: "#E5E7EB",
-  muted: "#94A3B8", accent: "#14B8A6", accentDark: "#0F766E",
-  high: "#EF4444", medium: "#F59E0B", low: "#22C55E",
+  bg: "#F5F7FF", card: "#FFFFFF", border: "#E3E8F7", text: "#1F2340",
+  muted: "#6B7194", accent: "#3B5BFF", accentDark: "#EC4899",
+  pink: "#EC4899", blueSoft: "#E8EEFF", pinkSoft: "#FDE7F3",
+  high: "#E11D48", medium: "#F59E0B", low: "#16A34A",
 };
 const riskColor = (l) => (l === "High" ? C.high : l === "Medium" ? C.medium : C.low);
 const TOP = Platform.OS === "android" ? (StatusBar.currentHeight || 24) + 8 : 54;
@@ -77,7 +78,7 @@ function AuthScreen({ mode, onDone, switchTo }) {
 
   return (
     <KeyboardAvoidingView style={s.root} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle="dark-content" />
       <ScrollView contentContainerStyle={[s.authWrap, { paddingTop: TOP + 30 }]} keyboardShouldPersistTaps="handled">
         <Text style={s.logo}>🛡️</Text>
         <Text style={s.title}>PhishGuard</Text>
@@ -509,7 +510,7 @@ export default function App() {
 
   return (
     <View style={s.root}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle="dark-content" />
       {tab === "home" && <HomeScreen token={token} name={session.name} go={setTab} logout={logout} />}
       {tab === "check" && <CheckScreen token={token} />}
       {tab === "bulk" && <BulkScreen token={token} />}
@@ -532,17 +533,22 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   authWrap: { padding: 24, alignItems: "center" },
   logo: { fontSize: 56 },
-  title: { color: C.text, fontSize: 30, fontWeight: "800", marginTop: 4 },
-  subtitle: { color: C.muted, marginBottom: 20, marginTop: 4 },
+  title: { color: C.accent, fontSize: 32, fontWeight: "800", marginTop: 4 },
+  subtitle: { color: C.pink, marginBottom: 20, marginTop: 4, fontWeight: "600" },
   page: { padding: 20, paddingBottom: 40 },
   hello: { color: C.muted, fontSize: 15 },
   h1: { color: C.text, fontSize: 26, fontWeight: "800", marginBottom: 14, marginTop: 4 },
-  h2: { color: C.accent, fontSize: 16, fontWeight: "700", marginTop: 18, marginBottom: 8 },
+  h2: { color: C.pink, fontSize: 16, fontWeight: "700", marginTop: 18, marginBottom: 8 },
   h2b: { color: C.accent, fontSize: 16, fontWeight: "700", marginBottom: 10 },
-  card: { backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 16, padding: 16, marginBottom: 16, width: "100%" },
+  card: {
+    backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 18,
+    padding: 16, marginBottom: 16, width: "100%",
+    shadowColor: "#3B5BFF", shadowOpacity: 0.08, shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 }, elevation: 3,
+  },
   input: { backgroundColor: C.bg, color: C.text, borderColor: C.border, borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 12, fontSize: 15 },
   btn: { backgroundColor: C.accent, borderRadius: 12, padding: 14, alignItems: "center" },
-  btnSecondary: { backgroundColor: C.accentDark },
+  btnSecondary: { backgroundColor: C.pink },
   btnText: { color: "#fff", fontWeight: "700", fontSize: 16 },
   link: { color: C.accent, fontSize: 15, fontWeight: "600" },
   error: { color: C.high, marginBottom: 10, marginTop: 4 },
@@ -550,7 +556,7 @@ const s = StyleSheet.create({
   badgeText: { color: "#fff", fontWeight: "800", fontSize: 12 },
   score: { fontSize: 52, fontWeight: "800", marginTop: 8 },
   muted: { color: C.muted, fontSize: 13 },
-  barBg: { height: 10, backgroundColor: C.bg, borderRadius: 5, marginTop: 6, overflow: "hidden" },
+  barBg: { height: 10, backgroundColor: C.blueSoft, borderRadius: 5, marginTop: 6, overflow: "hidden" },
   barFill: { height: 10, borderRadius: 5 },
   row: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 6, borderBottomColor: C.border, borderBottomWidth: 1 },
   rowText: { color: C.text, flex: 1, paddingRight: 8, fontSize: 14 },
@@ -558,8 +564,8 @@ const s = StyleSheet.create({
   dot: { width: 12, height: 12, borderRadius: 6, marginRight: 12 },
   statRow: { flexDirection: "row", gap: 10, marginBottom: 16 },
   stat: { flex: 1, backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 16, padding: 14, alignItems: "center" },
-  statNum: { color: C.text, fontSize: 26, fontWeight: "800" },
-  tile: { backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 14, padding: 16, marginBottom: 10 },
+  statNum: { color: C.accent, fontSize: 26, fontWeight: "800" },
+  tile: { backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderLeftWidth: 5, borderLeftColor: C.pink, borderRadius: 14, padding: 16, marginBottom: 10 },
   tileText: { color: C.text, fontSize: 16, fontWeight: "600" },
   tabBar: { flexDirection: "row", backgroundColor: C.card, borderTopColor: C.border, borderTopWidth: 1, paddingBottom: Platform.OS === "ios" ? 24 : 10, paddingTop: 10 },
   tab: { flex: 1, alignItems: "center" },
