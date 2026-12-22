@@ -167,7 +167,7 @@ def models(user=Depends(current_user)):
 @app.get("/analytics")
 def analytics(user=Depends(current_user)):
     return auth_db.analytics(user["id"])
-    class NameReq(BaseModel):
+class NameReq(BaseModel):
     name: str
 
 
