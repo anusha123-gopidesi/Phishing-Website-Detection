@@ -719,6 +719,14 @@ export default function App() {
       {tab === "history" && <HistoryScreen token={token} />}
       {tab === "alerts" && <AlertsScreen token={token} />}
       {tab === "analytics" && <AnalyticsScreen token={token} />}
+      {tab === "profile" && (
+        <ProfileScreen
+          token={token}
+          session={session}
+          onName={(n) => setSession({ ...session, name: n })}
+          logout={logout}
+        />
+      )}
       <View style={s.tabBar}>
         {bar.map(([k, label]) => (
           <TouchableOpacity key={k} style={s.tab} onPress={() => setTab(k)}>
@@ -770,6 +778,6 @@ const s = StyleSheet.create({
   tileText: { color: C.text, fontSize: 16, fontWeight: "600" },
   tabBar: { flexDirection: "row", backgroundColor: C.card, borderTopColor: C.border, borderTopWidth: 1, paddingBottom: Platform.OS === "ios" ? 24 : 10, paddingTop: 10 },
   tab: { flex: 1, alignItems: "center" },
-  tabText: { color: C.muted, fontSize: 13, fontWeight: "600" },
+  tabText: { color: C.muted, fontSize: 12, fontWeight: "600" },
   tabActive: { color: C.accent },
 });
