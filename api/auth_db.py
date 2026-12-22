@@ -121,7 +121,7 @@ def analytics(user_id):
             {"user_id": user_id, "risk_level": "High"},
             {"_id": 0, "url": 1, "score": 1}).sort("id", -1).limit(5)),
     }
-    def get_user(user_id):
+def get_user(user_id):
     return _db.users.find_one({"id": user_id}, {"_id": 0, "id": 1, "name": 1, "email": 1})
 
 
