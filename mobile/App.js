@@ -50,9 +50,63 @@ function Btn({ title, onPress, busy, secondary }) {
     </TouchableOpacity>
   );
 }
+/* ---------------- Welcome ---------------- */
+function WelcomeScreen({ onLogin, onRegister }) {
+  const points = [
+    ["🔍", "Instant URL check", "Paste any link and see if it looks like phishing."],
+    ["🧠", "Explainable AI", "See exactly which URL features raised the risk."],
+    ["📋", "Bulk scan and alerts", "Scan many links at once and track High risk alerts."],
+  ];
+  return (
+    <ScrollView style={s.root} contentContainerStyle={[w.wrap, { paddingTop: TOP + 24 }]}>
+      <StatusBar barStyle="dark-content" />
+      <View style={w.logoCircle}><Text style={w.logo}>🛡️</Text></View>
+      <Text style={w.title}>PhishGuard</Text>
+      <Text style={w.tagline}>AI-Based Phishing Website Detection</Text>
+      <Text style={w.sub}>Check links before you click them.</Text>
+
+      {points.map(([icon, head, body]) => (
+        <View key={head} style={w.point}>
+          <Text style={w.pointIcon}>{icon}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={w.pointHead}>{head}</Text>
+            <Text style={w.pointBody}>{body}</Text>
+          </View>
+        </View>
+      ))}
+
+      <TouchableOpacity style={w.primary} onPress={onRegister}>
+        <Text style={w.primaryText}>Get Started</Text>
+      </TouchableOpacity>
+      <TouchableOpacity style={w.secondary} onPress={onLogin}>
+        <Text style={w.secondaryText}>I already have an account</Text>
+      </TouchableOpacity>
+
+     
+    </ScrollView>
+  );
+}
+
+const w = StyleSheet.create({
+  wrap: { padding: 24, alignItems: "center", paddingBottom: 40 },
+  logoCircle: { width: 96, height: 96, borderRadius: 48, backgroundColor: C.blueSoft, alignItems: "center", justifyContent: "center", marginBottom: 12 },
+  logo: { fontSize: 48 },
+  title: { color: C.accent, fontSize: 34, fontWeight: "800" },
+  tagline: { color: C.pink, fontSize: 15, fontWeight: "700", marginTop: 4 },
+  sub: { color: C.muted, marginTop: 6, marginBottom: 22 },
+  point: { flexDirection: "row", alignItems: "center", backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 10, width: "100%" },
+  pointIcon: { fontSize: 26, marginRight: 14 },
+  pointHead: { color: C.text, fontWeight: "700", fontSize: 15 },
+  pointBody: { color: C.muted, fontSize: 13, marginTop: 2 },
+  primary: { backgroundColor: C.accent, borderRadius: 14, paddingVertical: 15, alignItems: "center", width: "100%", marginTop: 18 },
+  primaryText: { color: "#fff", fontWeight: "800", fontSize: 17 },
+  secondary: { borderColor: C.pink, borderWidth: 2, borderRadius: 14, paddingVertical: 13, alignItems: "center", width: "100%", marginTop: 12 },
+  secondaryText: { color: C.pink, fontWeight: "700", fontSize: 16 },
+  footer: { color: C.muted, fontSize: 12, textAlign: "center", marginTop: 26, lineHeight: 18 },
+});
 
 /* ---------------- Login / Register ---------------- */
-function AuthScreen({ mode, onDone, switchTo }) {
+function AuthScreen({ mode, onDone, switchTo, onBack }) {
   const isReg = mode === "register";
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -98,6 +152,11 @@ function AuthScreen({ mode, onDone, switchTo }) {
         <TouchableOpacity onPress={switchTo}>
           <Text style={s.link}>{isReg ? "Already have an account? Login" : "New here? Create an account"}</Text>
         </TouchableOpacity>
+                {onBack && (
+          <TouchableOpacity onPress={onBack}>
+            <Text style={[s.muted, { marginTop: 16 }]}>← Back to welcome</Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -487,20 +546,28 @@ function AnalyticsScreen({ token }) {
 
 /* ---------------- App shell ---------------- */
 export default function App() {
-  const [screen, setScreen] = useState("login");
+   const [screen, setScreen] = useState("welcome");
   const [session, setSession] = useState(null);
   const [tab, setTab] = useState("home");
 
   const onAuth = (d) => { setSession(d); setTab("home"); };
   const logout = () => { setSession(null); setScreen("login"); };
-
   if (!session) {
+    if (screen === "welcome") {
+      return (
+        <WelcomeScreen
+          onLogin={() => setScreen("login")}
+          onRegister={() => setScreen("register")}
+        />
+      );
+    }
     return (
       <AuthScreen
         key={screen}
         mode={screen}
         onDone={onAuth}
         switchTo={() => setScreen(screen === "login" ? "register" : "login")}
+        onBack={() => setScreen("welcome")}
       />
     );
   }

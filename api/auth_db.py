@@ -121,3 +121,38 @@ def analytics(user_id):
             {"user_id": user_id, "risk_level": "High"},
             {"_id": 0, "url": 1, "score": 1}).sort("id", -1).limit(5)),
     }
+    def get_user(user_id):
+    return _db.users.find_one({"id": user_id}, {"_id": 0, "id": 1, "name": 1, "email": 1})
+
+
+def profile_stats(user_id):
+    return {
+        "scans": _db.scans.count_documents({"user_id": user_id}),
+        "high": _db.scans.count_documents({"user_id": user_id, "risk_level": "High"}),
+        "open_alerts": _db.alerts.count_documents({"user_id": user_id, "status": "open"}),
+    }
+
+
+def update_name(user_id, name):
+    _db.users.update_one({"id": user_id}, {"$set": {"name": name}})
+
+
+def change_password(user_id, old_password, new_password):
+    row = _db.users.find_one({"id": user_id}, {"_id": 0})
+    if not row or not secrets.compare_digest(row["pw_hash"], _hash(old_password, row["salt"])):
+        return False
+    salt = secrets.token_hex(16)
+    _db.users.update_one({"id": user_id},
+                         {"$set": {"salt": salt, "pw_hash": _hash(new_password, salt)}})
+    return True
+
+
+def clear_history(user_id):
+    _db.scans.delete_many({"user_id": user_id})
+    _db.alerts.delete_many({"user_id": user_id})
+
+
+def delete_user(user_id):
+    clear_history(user_id)
+    _db.sessions.delete_many({"user_id": user_id})
+    _db.users.delete_one({"id": user_id})

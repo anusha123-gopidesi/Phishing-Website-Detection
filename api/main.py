@@ -167,3 +167,45 @@ def models(user=Depends(current_user)):
 @app.get("/analytics")
 def analytics(user=Depends(current_user)):
     return auth_db.analytics(user["id"])
+    class NameReq(BaseModel):
+    name: str
+
+
+class PasswordReq(BaseModel):
+    old_password: str
+    new_password: str
+
+
+@app.get("/me")
+def me(user=Depends(current_user)):
+    return {**auth_db.get_user(user["id"]), **auth_db.profile_stats(user["id"])}
+
+
+@app.post("/me/name")
+def me_name(req: NameReq, user=Depends(current_user)):
+    name = req.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Please enter your name")
+    auth_db.update_name(user["id"], name)
+    return {"name": name}
+
+
+@app.post("/me/password")
+def me_password(req: PasswordReq, user=Depends(current_user)):
+    if len(req.new_password) < 6:
+        raise HTTPException(status_code=400, detail="New password must be at least 6 characters")
+    if not auth_db.change_password(user["id"], req.old_password, req.new_password):
+        raise HTTPException(status_code=400, detail="Current password is wrong")
+    return {"ok": True}
+
+
+@app.post("/me/clear-history")
+def me_clear(user=Depends(current_user)):
+    auth_db.clear_history(user["id"])
+    return {"ok": True}
+
+
+@app.post("/me/delete")
+def me_delete(user=Depends(current_user)):
+    auth_db.delete_user(user["id"])
+    return {"ok": True}
