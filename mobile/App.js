@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet,
-  ActivityIndicator, StatusBar, Platform, KeyboardAvoidingView, Image,
+  ActivityIndicator, StatusBar, Platform, KeyboardAvoidingView, Image, Alert,
 } from "react-native";
 
 // Public address from the tunnel (change it whenever the tunnel is restarted)
@@ -181,6 +181,7 @@ function HomeScreen({ token, name, go, logout }) {
     ["history", "🕘 History"],
     ["alerts", "🚨 Alerts"],
     ["analytics", "📈 Analytics and reports"],
+    ["profile", "👤 Profile and settings"],
   ];
 
   return (
@@ -543,6 +544,139 @@ function AnalyticsScreen({ token }) {
     </ScrollView>
   );
 }
+/* ---------------- Profile and settings ---------------- */
+const p = StyleSheet.create({
+  head: { alignItems: "center", marginBottom: 18 },
+  avatar: { width: 88, height: 88, borderRadius: 44, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", marginBottom: 10 },
+  avatarText: { color: "#fff", fontSize: 38, fontWeight: "800" },
+  name: { color: C.text, fontSize: 22, fontWeight: "800" },
+  email: { color: C.muted, marginTop: 2 },
+  okText: { color: C.low, fontWeight: "700", marginBottom: 12 },
+  dangerBtn: { borderColor: C.high, borderWidth: 2, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 10 },
+  dangerText: { color: C.high, fontWeight: "700", fontSize: 15 },
+});
+
+function ProfileScreen({ token, session, onName, logout }) {
+  const [me, setMe] = useState(null);
+  const [name, setName] = useState(session.name);
+  const [oldPw, setOldPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [msg, setMsg] = useState({ type: "", text: "" });
+  const [busy, setBusy] = useState("");
+
+  const load = () => api("/me", { token }).then(setMe).catch((e) => setMsg({ type: "err", text: e.message }));
+  useEffect(() => { load(); }, []);
+
+  const run = async (key, fn, okText) => {
+    setMsg({ type: "", text: "" });
+    setBusy(key);
+    try {
+      await fn();
+      setMsg({ type: "ok", text: okText });
+    } catch (e) {
+      setMsg({ type: "err", text: e.message });
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const saveName = () => run("name", async () => {
+    const d = await api("/me/name", { method: "POST", token, body: { name } });
+    onName(d.name);
+    await load();
+  }, "Name updated");
+
+  const savePw = () => run("pw", async () => {
+    await api("/me/password", { method: "POST", token, body: { old_password: oldPw, new_password: newPw } });
+    setOldPw("");
+    setNewPw("");
+  }, "Password changed");
+
+  const clearAll = () => Alert.alert(
+    "Clear history",
+    "This deletes all your scans and alerts. Continue?",
+    [
+      { text: "Cancel", style: "cancel" },
+      { text: "Clear", style: "destructive",
+        onPress: () => run("clear", async () => {
+          await api("/me/clear-history", { method: "POST", token });
+          await load();
+        }, "History cleared") },
+    ]
+  );
+
+  const deleteAcc = () => Alert.alert(
+    "Delete account",
+    "This permanently deletes your account and all your data.",
+    [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive",
+        onPress: async () => {
+          try {
+            await api("/me/delete", { method: "POST", token });
+            logout();
+          } catch (e) {
+            setMsg({ type: "err", text: e.message });
+          }
+        } },
+    ]
+  );
+
+  const initial = (session.name || "?").trim().charAt(0).toUpperCase();
+
+  return (
+    <ScrollView contentContainerStyle={[s.page, { paddingTop: TOP }]} keyboardShouldPersistTaps="handled">
+      <View style={p.head}>
+        <View style={p.avatar}><Text style={p.avatarText}>{initial}</Text></View>
+        <Text style={p.name}>{session.name}</Text>
+        <Text style={p.email}>{me ? me.email : " "}</Text>
+      </View>
+
+      <View style={s.statRow}>
+        <View style={s.stat}><Text style={s.statNum}>{me ? me.scans : "-"}</Text><Text style={s.muted}>Scans</Text></View>
+        <View style={s.stat}><Text style={[s.statNum, { color: C.high }]}>{me ? me.high : "-"}</Text><Text style={s.muted}>High risk</Text></View>
+        <View style={s.stat}><Text style={[s.statNum, { color: C.pink }]}>{me ? me.open_alerts : "-"}</Text><Text style={s.muted}>Open alerts</Text></View>
+      </View>
+
+      {!!msg.text && <Text style={msg.type === "ok" ? p.okText : s.error}>{msg.text}</Text>}
+
+      <View style={s.card}>
+        <Text style={s.h2b}>Edit name</Text>
+        <TextInput style={s.input} value={name} onChangeText={setName}
+          placeholder="Your name" placeholderTextColor={C.muted} />
+        <Btn title="Save name" onPress={saveName} busy={busy === "name"} />
+      </View>
+
+      <View style={s.card}>
+        <Text style={s.h2b}>Change password</Text>
+        <TextInput style={s.input} value={oldPw} onChangeText={setOldPw} secureTextEntry
+          placeholder="Current password" placeholderTextColor={C.muted} />
+        <TextInput style={s.input} value={newPw} onChangeText={setNewPw} secureTextEntry
+          placeholder="New password (min 6 characters)" placeholderTextColor={C.muted} />
+        <Btn title="Change password" onPress={savePw} busy={busy === "pw"} secondary />
+      </View>
+
+      <View style={s.card}>
+        <Text style={s.h2b}>Settings</Text>
+        <TouchableOpacity style={p.dangerBtn} onPress={clearAll}>
+          <Text style={p.dangerText}>Clear my scan history</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={p.dangerBtn} onPress={deleteAcc}>
+          <Text style={p.dangerText}>Delete my account</Text>
+        </TouchableOpacity>
+        <View style={{ height: 12 }} />
+        <Btn title="Logout" onPress={logout} secondary />
+      </View>
+
+      <View style={s.card}>
+        <Text style={s.h2b}>About</Text>
+        <View style={s.row}><Text style={s.rowText}>App version</Text><Text style={s.rowText}>1.0.0</Text></View>
+        <View style={s.row}><Text style={s.rowText}>Detection model</Text><Text style={s.rowText}>XGBoost, 27 features</Text></View>
+        <View style={s.row}><Text style={s.rowText}>Explanations</Text><Text style={s.rowText}>SHAP</Text></View>
+      </View>
+    </ScrollView>
+  );
+}
 
 /* ---------------- App shell ---------------- */
 export default function App() {
@@ -573,7 +707,7 @@ export default function App() {
   }
 
   const token = session.token;
-  const bar = [["home", "🏠 Home"], ["check", "🔍 Check"], ["history", "🕘 History"], ["alerts", "🚨 Alerts"]];
+  const bar = [["home", "🏠 Home"], ["check", "🔍 Check"], ["history", "🕘 History"], ["alerts", "🚨 Alerts"], ["profile", "👤 Profile"]];
 
   return (
     <View style={s.root}>
