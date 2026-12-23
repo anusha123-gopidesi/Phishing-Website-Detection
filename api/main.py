@@ -1,4 +1,5 @@
 import sys
+import threading
 from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException, Depends
@@ -16,6 +17,10 @@ from api import auth_db
 auth_db.init_db()
 auth_db.init_alerts()
 
+# warm up the model and the phishing list in the background when the server starts
+threading.Thread(target=lambda: predict_url("http://example.com/login"), daemon=True).start()
+threading.Thread(target=lambda: check_url("http://example.com"), daemon=True).start()
+
 app = FastAPI(title="Phishing Detection API")
 app.add_middleware(CORSMiddleware, allow_origins=["*"],
                    allow_methods=["*"], allow_headers=["*"])
@@ -32,6 +37,16 @@ MODEL_RESULTS = [
     {"name": "XGBoost default (21 features)", "accuracy": 90.9, "precision": 88.9, "recall": 67.6, "f1": 76.8},
 ]
 
+# (medium from, high from)
+LEVELS = {"strict": (0.15, 0.40), "balanced": (0.30, 0.60), "relaxed": (0.45, 0.75)}
+
+
+def apply_sensitivity(result, sensitivity):
+    med, high = LEVELS.get((sensitivity or "balanced").lower(), LEVELS["balanced"])
+    p = result["phishing_probability"]
+    result["risk_level"] = "High" if p >= high else "Medium" if p >= med else "Low"
+    return result
+
 
 class RegisterReq(BaseModel):
     name: str
@@ -46,14 +61,25 @@ class LoginReq(BaseModel):
 
 class UrlReq(BaseModel):
     url: str
+    sensitivity: str = "balanced"
 
 
 class BulkReq(BaseModel):
     urls: list[str]
+    sensitivity: str = "balanced"
 
 
 class StatusReq(BaseModel):
     status: str
+
+
+class NameReq(BaseModel):
+    name: str
+
+
+class PasswordReq(BaseModel):
+    old_password: str
+    new_password: str
 
 
 def current_user(authorization: str | None = Header(default=None)):
@@ -74,8 +100,8 @@ def clean_url(url: str) -> str:
     return url
 
 
-def run_scan(user, url):
-    result = predict_url(url)
+def run_scan(user, url, sensitivity="balanced"):
+    result = apply_sensitivity(predict_url(url), sensitivity)
     auth_db.add_scan(user["id"], url, result["risk_level"],
                      result["phishing_probability"])
     if result["risk_level"] == "High":
@@ -113,7 +139,13 @@ def login(req: LoginReq):
 
 @app.post("/predict")
 def predict(req: UrlReq, user=Depends(current_user)):
-    return run_scan(user, clean_url(req.url))
+    return run_scan(user, clean_url(req.url), req.sensitivity)
+
+
+@app.post("/analyze")
+def analyze(req: UrlReq, user=Depends(current_user)):
+    # same analysis as a scan, but nothing is saved
+    return apply_sensitivity(predict_url(clean_url(req.url)), req.sensitivity)
 
 
 @app.post("/features")
@@ -128,12 +160,18 @@ def threat(req: UrlReq, user=Depends(current_user)):
 
 @app.post("/bulk")
 def bulk(req: BulkReq, user=Depends(current_user)):
-    urls = [u.strip() for u in req.urls if u.strip() and len(u.strip()) <= 2000][:50]
+    seen, urls = set(), []
+    for u in req.urls:
+        u = u.strip()
+        if u and len(u) <= 2000 and u not in seen:
+            seen.add(u)
+            urls.append(u)
+    urls = urls[:50]
     if not urls:
         raise HTTPException(status_code=400, detail="Please enter at least one URL")
     rows = []
     for u in urls:
-        r = run_scan(user, u)
+        r = run_scan(user, u, req.sensitivity)
         rows.append({"url": u, "risk_level": r["risk_level"],
                      "score": r["phishing_probability"]})
     summary = {k: sum(1 for x in rows if x["risk_level"] == k)
@@ -143,7 +181,7 @@ def bulk(req: BulkReq, user=Depends(current_user)):
 
 @app.get("/history")
 def history(user=Depends(current_user)):
-    return auth_db.list_scans(user["id"])
+    return auth_db.list_scans(user["id"], 100)
 
 
 @app.get("/alerts")
@@ -167,13 +205,6 @@ def models(user=Depends(current_user)):
 @app.get("/analytics")
 def analytics(user=Depends(current_user)):
     return auth_db.analytics(user["id"])
-class NameReq(BaseModel):
-    name: str
-
-
-class PasswordReq(BaseModel):
-    old_password: str
-    new_password: str
 
 
 @app.get("/me")
